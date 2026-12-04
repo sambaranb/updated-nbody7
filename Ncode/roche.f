@@ -1347,7 +1347,7 @@
      &             ((MASS(1)*MASS(2)*TWOPI)**2*AURSUN**3*(1.D0-ECC*ECC))
                SEP = MAX(SEP,RAD(2))
 * Perform coalescence check after shrinkage.
-               IF (RAD(1)+RAD(2).LT.SEP)THEN
+               IF (SEP.LT.RAD(1)+RAD(2))THEN
                   COALS = .TRUE.
                   GO TO 60
                ENDIF
