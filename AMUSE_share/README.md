@@ -13,7 +13,9 @@ This top-level directory also holds:
 * `tests_extra/` — standalone smoke + equivalence test scripts kept
   outside the tarball; useful for reproducing the cross-variant
   numerical-equivalence check on new hardware. The python notebook
-  is for demo to the audience.
+  is for demo to the audience. `nb7_mpi_equiv.py` checks the MPI
+  worker bit for bit against the serial worker and `nb7_mpi_perf.py`
+  times it phase by phase (usage in each script's docstring).
 
 Download amuse interface:
 
