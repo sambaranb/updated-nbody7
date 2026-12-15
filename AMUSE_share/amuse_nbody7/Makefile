@@ -38,11 +38,26 @@ VERSION = 3e9ed7357c80ba4cedc84fe5c053b9ce42654d97
 
 # --- GitHub-tarball mode (public release) -----------------------------------
 # Uncomment the rules below and remove the sync-src rule above when publishing.
+#
+# The archive is named after VERSION, so bumping VERSION downloads the new
+# source instead of silently reusing an archive left by an earlier VERSION.
+# The download goes to a temporary file that is kept only if tar can read it:
+# $(DOWNLOAD) is `curl -L`, which exits 0 on HTTP errors, and would otherwise
+# store GitHub's "Not Found" page (e.g. for a commit that is not pushed yet)
+# where every later build would reuse it. An existing tree of the same VERSION
+# is replaced when the archive is newer, so re-extraction cannot fail on it.
+NBODY7_TARBALL = nbody7-$(VERSION).tar.gz
 
-nbody7.tar.gz:
-	$(DOWNLOAD) https://github.com/sambaranb/updated-nbody7/archive/$(VERSION).tar.gz >$@
+$(NBODY7_TARBALL):
+	$(DOWNLOAD) https://github.com/sambaranb/updated-nbody7/archive/$(VERSION).tar.gz >$@.tmp
+	@tar tzf $@.tmp >/dev/null 2>&1 || { rm -f $@.tmp; \
+	    echo "ERROR: no readable NBODY7 source archive for VERSION=$(VERSION);" >&2; \
+	    echo "       check that this commit is pushed to GitHub, and the network." >&2; \
+	    exit 1; }
+	mv $@.tmp $@
 
-src/updated-nbody7-$(VERSION): nbody7.tar.gz
+src/updated-nbody7-$(VERSION): $(NBODY7_TARBALL)
+	rm -rf $@
 	tar zxf $<
 	touch updated-nbody7-$(VERSION)
 	mv updated-nbody7-$(VERSION) src
@@ -305,7 +320,12 @@ clean:
 	$(MAKE) -C src clean
 	rm -rf *.o *.mod *worker* $(DEMO_WORKDIR)
 
+# distclean also removes the downloaded NBODY7 archives (nbody7.tar.gz is the
+# name used before the archive was named after VERSION) and the extracted or
+# synced source trees, so the next build starts from a fresh download.
 .PHONY: distclean
 distclean: clean
 	rm -f support/config.mk support/config.log support/config.status
 	rm -rf support/autom4te.cache
+	rm -f nbody7.tar.gz nbody7-*.tar.gz nbody7-*.tar.gz.tmp
+	rm -rf src/updated-nbody7-*
