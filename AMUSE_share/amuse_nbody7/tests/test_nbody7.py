@@ -399,10 +399,11 @@ class Nbody7EvolutionTests(TestWithMPI):
         Differences from ``test_evolve_short_plummer``:
 
         * Larger N (150) so KS regularization has more pairs to manage.
-        * Tighter time-step parameters (ETAI = ETAR = 0.01) and a
-          smaller close-encounter floor (RMIN, DTMIN reduced) - these
-          are the kinds of values needed for longer production runs
-          where the loose defaults would accumulate energy error.
+        * Tighter time-step parameters (ETAI = ETAR = 0.01) and an
+          explicit close-encounter floor (RMIN = 3.5e-4,
+          DTMIN = 3.5e-5; the defaults are 1e-4 / 1e-5 since Dec 2026,
+          0.01 / 1e-4 before) - the kinds of settings tuned for longer
+          production runs.
         * NNBMAX = 32 (well below N = 150) to confirm the new setter
           actually reaches the worker.
         * Lets the cluster settle for 2.0 N-body time before measuring

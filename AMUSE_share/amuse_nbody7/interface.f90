@@ -196,8 +196,16 @@
       RBAR   = 1.0d0
       ZMBAR  = 0.7d0
 
-      DTMIN  = 1.0d-4
-      RMIN   = 0.01d0
+*     Close-encounter (KS regularisation) thresholds: values typical of
+*     NBODY6/7 production runs (changed 2026-12-15 from DTMIN = 1.0d-4,
+*     RMIN = 0.01). The old RMIN = 0.01 regularised hundreds of wide
+*     hyperbolic fly-bys per N-body time at N >= 1e4, each one handled
+*     in full on every rank of the MPI worker, which capped its
+*     speed-up; with these values only genuinely close pairs are
+*     regularised. Set DTMIN / RMIN through the AMUSE parameters to
+*     restore the old behaviour.
+      DTMIN  = 1.0d-5
+      RMIN   = 1.0d-4
       ETAU   = 0.1d0
       ECLOSE = 1.0d0
       GMIN   = 1.0d-6

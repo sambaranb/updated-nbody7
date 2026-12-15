@@ -1290,16 +1290,18 @@ class Nbody7(GravitationalDynamics, GravityFieldCode):
             "get_dtmin",
             "set_dtmin",
             "DTMIN",
-            "Minimum block time-step",
-            default_value=1.0e-4,
+            "Minimum block time-step (default changed from 1e-4 to "
+            "1e-5 in Dec 2026)",
+            default_value=1.0e-5,
         )
 
         handler.add_method_parameter(
             "get_rmin",
             "set_rmin",
             "RMIN",
-            "Close-encounter distance (N-body units)",
-            default_value=0.01,
+            "Close-encounter distance (N-body units; default changed "
+            "from 0.01 to 1e-4 in Dec 2026)",
+            default_value=1.0e-4,
         )
 
         handler.add_method_parameter(
