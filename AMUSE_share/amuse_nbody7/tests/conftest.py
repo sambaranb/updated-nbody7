@@ -25,7 +25,7 @@ Adds three test-runner conveniences:
       pytest -s --show-worker --run-slow \\
           /Users/sambaran/AMUSE/amuse-2026.3.0/src/amuse_nbody7/tests
 
-* ``--mode={cpu,sse,avx,gpu}`` : run the suite against a specific
+* ``--mode={cpu,sse,avx,gpu,mpi}`` : run the suite against a specific
   variant worker. Default is ``cpu``, which keeps existing behaviour.
   With another value, every test that constructs ``Nbody7Interface()``
   or ``Nbody7(...)`` without passing ``mode=`` will spawn the matching
@@ -35,6 +35,14 @@ Adds three test-runner conveniences:
       for m in cpu sse avx; do
           pytest --mode=$m tests/test_nbody7.py
       done
+
+* ``--workers=N`` : start every worker on N MPI processes (default 1).
+  N > 1 runs the suite on the MPI-parallel worker
+  (``nbody7_mpi_worker``, wheel ``amuse-nbody7-mpi``), which is
+  CPU-only, so it combines only with ``--mode=cpu`` or ``--mode=mpi``.
+  Tests that pass ``number_of_workers=`` themselves still win::
+
+      OMP_NUM_THREADS=1 pytest --run-slow --workers=4 tests/test_nbody7.py
 """
 
 import os
@@ -61,11 +69,22 @@ def pytest_addoption(parser):
         "--mode",
         action="store",
         default="cpu",
-        choices=["cpu", "sse", "avx", "gpu"],
+        choices=["cpu", "sse", "avx", "gpu", "mpi"],
         help=(
             "NBODY7 worker variant to test against. The "
             "amuse-nbody7-<variant> wheel must be installed for "
             "non-cpu modes."
+        ),
+    )
+    parser.addoption(
+        "--workers",
+        action="store",
+        type=int,
+        default=1,
+        help=(
+            "number of MPI processes per NBODY7 worker. N > 1 uses the "
+            "MPI-parallel worker (amuse-nbody7-mpi wheel; cpu/mpi mode "
+            "only)."
         ),
     )
 
@@ -90,18 +109,20 @@ def pytest_collection_modifyitems(config, items):
 
 @pytest.fixture(autouse=True)
 def _nbody7_default_mode(request, monkeypatch):
-    """Inject ``--mode`` as the default for Nbody7Interface / Nbody7.
+    """Inject ``--mode`` / ``--workers`` as defaults for Nbody7Interface / Nbody7.
 
     Existing tests construct ``Nbody7Interface()`` / ``Nbody7(...)``
-    without passing ``mode=`` explicitly, relying on the cpu default.
-    To exercise the same suite against sse / avx / gpu workers without
-    rewriting the tests, monkey-patch the two ``__init__`` methods so
-    they default to whatever ``--mode`` requested. Tests that pass
-    ``mode=`` themselves still win (kwargs.setdefault).
+    without passing ``mode=`` or ``number_of_workers=`` explicitly,
+    relying on the cpu / single-process defaults. To exercise the same
+    suite against sse / avx / gpu / mpi workers without rewriting the
+    tests, monkey-patch the two ``__init__`` methods so they default to
+    whatever ``--mode`` and ``--workers`` requested. Tests that pass
+    either keyword themselves still win (kwargs.setdefault).
     """
     mode = request.config.getoption("--mode")
-    if mode == "cpu":
-        return  # default is already cpu; nothing to patch
+    workers = request.config.getoption("--workers")
+    if mode == "cpu" and workers == 1:
+        return  # the defaults already apply; nothing to patch
 
     from amuse.community.nbody7 import interface as nb7
 
@@ -110,10 +131,12 @@ def _nbody7_default_mode(request, monkeypatch):
 
     def iface_init(self, *args, **kwargs):
         kwargs.setdefault("mode", mode)
+        kwargs.setdefault("number_of_workers", workers)
         orig_iface_init(self, *args, **kwargs)
 
     def high_init(self, *args, **kwargs):
         kwargs.setdefault("mode", mode)
+        kwargs.setdefault("number_of_workers", workers)
         orig_high_init(self, *args, **kwargs)
 
     monkeypatch.setattr(nb7.Nbody7Interface, "__init__", iface_init)

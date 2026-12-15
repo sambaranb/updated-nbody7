@@ -20,6 +20,18 @@ The matching wheel must be installed (``amuse-nbody7-avx``,
 ``amuse-nbody7-gpu``, ...). Each variant wheel ships only the worker
 binary; the Python interface here is shared across all variants.
 
+A fifth worker, ``nbody7_mpi_worker`` (wheel ``amuse-nbody7-mpi``), is
+the cpu variant with NBODY7's internal MPI parallelisation. It is chosen
+automatically when more than one worker process is requested:
+
+    code = Nbody7(number_of_workers=4)
+
+Every rank holds the full particle state and the force calculation is
+split between the ranks. With one OpenMP thread per rank (the default
+when ``OMP_NUM_THREADS`` is unset) the results are bit-identical for any
+number of workers. ``mode='mpi'`` selects the same worker explicitly,
+including with a single worker.
+
 This module exposes two classes:
 
 * :class:`Nbody7Interface` -- the low-level legacy-function specification
@@ -40,6 +52,7 @@ dispatch).
 """
 
 from amuse.community import *
+from amuse.support.exceptions import AmuseException
 from amuse.community.interface.gd import (
     GravitationalDynamicsInterface,
     GravitationalDynamics,
@@ -67,21 +80,38 @@ class Nbody7Interface(
 
     # Variant selectors. Pass one as the ``mode`` keyword to dispatch to
     # the matching worker binary at spawn time. The corresponding wheel
-    # (amuse-nbody7, amuse-nbody7-sse, amuse-nbody7-avx, amuse-nbody7-gpu)
-    # must be installed; an unknown mode falls back to the CPU worker.
+    # (amuse-nbody7, amuse-nbody7-sse, amuse-nbody7-avx, amuse-nbody7-gpu,
+    # amuse-nbody7-mpi) must be installed; an unknown mode falls back to
+    # the CPU worker.
     MODE_CPU = 'cpu'
     MODE_SSE = 'sse'
     MODE_AVX = 'avx'
     MODE_GPU = 'gpu'
+    MODE_MPI = 'mpi'
 
-    def __init__(self, mode=MODE_CPU, **keyword_arguments):
+    def __init__(self, mode=MODE_CPU, number_of_workers=1,
+                 **keyword_arguments):
         CodeInterface.__init__(
             self,
-            name_of_the_worker=self.name_of_the_worker(mode),
+            name_of_the_worker=self.name_of_the_worker(
+                mode, number_of_workers),
+            number_of_workers=number_of_workers,
             **keyword_arguments,
         )
 
-    def name_of_the_worker(self, mode):
+    def name_of_the_worker(self, mode, number_of_workers=1):
+        # The MPI worker is the cpu variant with NBODY7's internal MPI
+        # parallelisation; it is the only worker that can use more than
+        # one process. The serial workers are unchanged for one worker.
+        if mode == self.MODE_MPI:
+            return 'nbody7_mpi_worker'
+        if number_of_workers > 1:
+            if mode == self.MODE_CPU:
+                return 'nbody7_mpi_worker'
+            raise AmuseException(
+                "number_of_workers > 1 needs NBODY7's MPI worker, which "
+                "is CPU-only for now; got mode={0!r}. Use mode='cpu' "
+                "(the default) or mode='mpi'.".format(mode))
         if mode == self.MODE_CPU:
             return 'nbody7_worker'
         if mode == self.MODE_SSE:
@@ -1086,6 +1116,11 @@ class Nbody7(GravitationalDynamics, GravityFieldCode):
         code.parameters.ETAR  = 0.04
         code.particles.add_particles(my_cluster)
         code.evolve_model(10.0 | units.Myr)
+
+    MPI-parallel run on 4 processes (needs the ``amuse-nbody7-mpi``
+    wheel)::
+
+        code = Nbody7(converter, number_of_workers=4)
     """
 
     def __init__(self, convert_nbody=None,

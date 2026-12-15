@@ -60,6 +60,10 @@ GPU2DIR   := $(SRCTREE)/GPU2
 #   sse          - x86 SSE intrinsics
 #   avx          - x86 AVX intrinsics + AVX-mode gpuirr.s assembly
 #   gpu          - CUDA (requires nvcc + CUDA runtime)
+#   mpi-cpu      - portable scalar with NBODY7's internal MPI
+#                  parallelisation (real GPU2/mpi_nbody.f instead of the
+#                  no-op stub); worker nbody7_mpi_worker, run with
+#                  number_of_workers > 1
 # Each variant emits into its own Build_$(VARIANT)/ inside GPU2/ and
 # produces libnbody7_$(VARIANT).a so multiple variants can coexist in
 # one source tree.
@@ -178,7 +182,19 @@ EXCLUDED_OBJS := \
     %/gpunb.cpu.o %/gpunb.sse.o %/gpunb.avx.o %/gpunb.gpu.o %/gpunb.metal.o \
     %/gpupot.cpu.o %/gpupot.sse.o %/gpupot.avx.o %/gpupot.gpu.o %/gpupot.metal.o \
     %/gpuirr.cpu.o \
-    %/cnbint6.o
+    %/cnbint6.o \
+    %/nbody6_main_mpi.o
+
+# Exactly one of the two NBODY_MPI_* implementations may enter the archive:
+# both define the same routines (GPU2/mpi_nbody.f = real MPI, used only by
+# the mpi-cpu variant; GPU2/mpi_nbody_stub.f = no-op, every serial
+# variant). The per-variant Build_$(VARIANT)/ normally holds only the
+# right one; the exclusion guards against a stale object of the other.
+ifeq ($(VARIANT),mpi-cpu)
+EXCLUDED_OBJS += %/mpi_nbody_stub.o
+else
+EXCLUDED_OBJS += %/mpi_nbody.o
+endif
 
 $(CODELIB): build-objects
 	rm -f $@

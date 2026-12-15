@@ -100,6 +100,7 @@ LDLIBS += -fopenmp
 # skip the codelib build and leave the worker link to fail on a missing
 # archive.
 .PHONY: src/libnbody7_cpu.a src/libnbody7_sse.a src/libnbody7_avx.a src/libnbody7_gpu.a
+.PHONY: src/libnbody7_mpi-cpu.a
 
 # The explicit `all` goal is required: src/Makefile (and ../support/config.mk
 # below it) only includes config.mk when MAKECMDGOALS contains something
@@ -117,6 +118,9 @@ src/libnbody7_avx.a: | src/updated-nbody7-$(VERSION)
 
 src/libnbody7_gpu.a: | src/updated-nbody7-$(VERSION)
 	$(MAKE) -C src -j $(CPU_COUNT) VERSION=$(VERSION) VARIANT=gpu all
+
+src/libnbody7_mpi-cpu.a: | src/updated-nbody7-$(VERSION)
+	$(MAKE) -C src -j $(CPU_COUNT) VERSION=$(VERSION) VARIANT=mpi-cpu all
 
 
 # Building the workers
@@ -163,6 +167,18 @@ nbody7_gpu_worker: LDLIBS += $(CUDA_LDFLAGS) -L$(CUDA_TK)/lib -L$(CUDA_TK)/lib64
 nbody7_gpu_worker: interface.o nbody7_worker.o src/libnbody7_gpu.a
 	$(MPIFC) -o $@ $(LDFLAGS) $^ $(LDLIBS)
 
+# MPI-parallel worker: the cpu variant with NBODY7's internal MPI
+# parallelisation linked in (real GPU2/mpi_nbody.f in place of the no-op
+# stub). Same Fortran glue as every other worker; interface.f90 calls
+# NBODY_MPI_INIT in initialize_code, which is a no-op in the serial
+# workers. Started by AMUSE with number_of_workers = N ranks, all of
+# which execute every call (the generated worker broadcasts it), so each
+# rank holds the full particle state and the force loops are split
+# between ranks. Results are bit-identical for any N at one OpenMP
+# thread per rank. MPIFC already links the MPI runtime.
+nbody7_mpi_worker: interface.o nbody7_worker.o src/libnbody7_mpi-cpu.a
+	$(MPIFC) -o $@ $(LDFLAGS) $^ $(LDLIBS)
+
 
 %.o: %.f90
 	$(MPIFC) -o $@ -c $(FCFLAGS) $<
@@ -173,6 +189,7 @@ amuse-nbody7_contains:     nbody7_worker
 amuse-nbody7-sse_contains: nbody7_sse_worker
 amuse-nbody7-avx_contains: nbody7_avx_worker
 amuse-nbody7-gpu_contains: nbody7_gpu_worker
+amuse-nbody7-mpi_contains: nbody7_mpi_worker
 
 
 # Building and installing packages

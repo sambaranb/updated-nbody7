@@ -44,6 +44,9 @@
 *   --------
 *   CPU-only NBODY7 behind the MPI-IPC AMUSE worker. CUDA/Metal variants
 *   share this same interface - only the worker build target differs.
+*   So does the MPI-parallel worker (nbody7_mpi_worker): the same code,
+*   linked with NBODY7's real MPI wrapper and started on several ranks
+*   (see initialize_code).
 *
 * ============================================================================
 
@@ -79,7 +82,36 @@
       FUNCTION initialize_code() RESULT(ierr)
       INCLUDE 'common6.h'
       INCLUDE 'amuse.h'
+      INCLUDE 'mpi_nbody.h'
       INTEGER :: ierr
+      CHARACTER*16 :: ompval
+      INTEGER :: omplen, ompsta
+
+*     NBODY7 internal MPI parallelisation. In the serial workers this
+*     calls the no-op stub (NRANKS = 1: the original serial code path,
+*     numerically unchanged). In the MPI worker (nbody7_mpi_worker, wheel
+*     amuse-nbody7-mpi) the AMUSE run loop has already called MPI_INIT;
+*     NBODY_MPI_INIT duplicates MPI_COMM_WORLD into the private
+*     NBODY_COMM, sets MYRANK / NRANKS and, for NRANKS > 1, connects the
+*     output units of ranks > 0 to /dev/null so all ranks can share the
+*     working directory. The generated worker broadcasts every AMUSE
+*     call to all ranks, so every rank holds an identical copy of the
+*     state, which is what the force decomposition requires.
+      CALL NBODY_MPI_INIT
+
+*     With several ranks, OpenMP's default of one thread per core on
+*     every rank would oversubscribe the node: use one thread per rank
+*     unless OMP_NUM_THREADS is set. One thread per rank is also the
+*     setting at which results are bit-identical for any rank count.
+      IF (NRANKS .GT. 1) THEN
+          CALL GET_ENVIRONMENT_VARIABLE('OMP_NUM_THREADS', ompval,
+     &                                  omplen, ompsta)
+          IF (ompsta .NE. 0 .OR. omplen .EQ. 0) THEN
+              CALL OMP_SET_NUM_THREADS(1)
+              IF (MYRANK .EQ. 0) WRITE (6,'(9X,A)')
+     &            'OMP_NUM_THREADS not set: 1 OpenMP thread per rank'
+          END IF
+      END IF
 
 *     Switch the NBODY7 source tree into AMUSE mode: every gated READ
 *     in input.f / data.f / scale.f is now short-circuited.

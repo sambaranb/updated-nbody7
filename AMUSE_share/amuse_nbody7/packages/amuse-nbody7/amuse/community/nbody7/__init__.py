@@ -8,10 +8,12 @@ the framework, e.g. confirming that a freshly built variant worker really
 loaded the matching GPU/SIMD library).
 
 The variant selector constants ``MODE_CPU``/``MODE_SSE``/``MODE_AVX``/
-``MODE_GPU`` are aliased here from ``Nbody7Interface`` so users can write
-``Nbody7(mode=MODE_GPU)`` without going through the class attribute. The
-corresponding variant wheel (``amuse-nbody7-{sse,avx,gpu}``) must be
-installed; unknown modes fall back to the CPU worker.
+``MODE_GPU``/``MODE_MPI`` are aliased here from ``Nbody7Interface`` so
+users can write ``Nbody7(mode=MODE_GPU)`` without going through the class
+attribute. The corresponding variant wheel (``amuse-nbody7-{sse,avx,gpu,
+mpi}``) must be installed; unknown modes fall back to the CPU worker.
+``Nbody7(number_of_workers=N)`` with N > 1 selects the MPI worker
+(``amuse-nbody7-mpi``) automatically.
 
 Re-exporting ``Nbody7Interface`` is a deliberate one-line deviation from
 the AMUSE convention of exposing only the high-level class (cf. hermite,
@@ -29,6 +31,7 @@ MODE_CPU = Nbody7Interface.MODE_CPU
 MODE_SSE = Nbody7Interface.MODE_SSE
 MODE_AVX = Nbody7Interface.MODE_AVX
 MODE_GPU = Nbody7Interface.MODE_GPU
+MODE_MPI = Nbody7Interface.MODE_MPI
 
 __all__ = [
     "Nbody7",
@@ -37,4 +40,5 @@ __all__ = [
     "MODE_SSE",
     "MODE_AVX",
     "MODE_GPU",
+    "MODE_MPI",
 ]
