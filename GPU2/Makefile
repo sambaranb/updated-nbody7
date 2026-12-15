@@ -223,6 +223,23 @@ cpu-objects: gpunb.cpu.o gpupot.cpu.o intgrt.o gpucor.o nbintp.o cnbint6.o nbint
 	cp -f *.o ./$(BUILD)
 	make cpu-objects -C ./$(BUILD) -f $(shell pwd)/Makefile_cpu.build -j4 $(MKOPTIONS) FC=$(FC)
 
+# AMUSE MPI worker objects (`mpi-cpu-objects'): the `mpi-cpu' object set
+# compiled but not linked, for the amuse-nbody7-mpi worker (AMUSE_share
+# src/Makefile VARIANT=mpi-cpu), which archives Build_mpi-cpu/*.o into
+# libnbody7_mpi-cpu.a and supplies its own main via interface.f90. Same
+# objects as cpu-objects except that the real MPI wrapper (mpi_nbody.o,
+# compiled with $(MPIFC)) replaces the no-op stub; no standalone MPI
+# driver is needed. FULLY ADDITIVE: the serial cpu-objects target and its
+# archive are untouched. FC must be an MPI compiler wrapper here too (the
+# AMUSE build passes FC=$(MPIFC) to every variant).
+mpi-cpu-objects: gpunb.cpu.o gpupot.cpu.o intgrt.o gpucor.o nbintp.o cnbint6.o nbint.o start.o adjust.o energy2.o phicor.o cmfirr.o cmfirr2.o checkl2.o kspert.o swap.o scale.o wtime.o cxvpred.o gpuirr.cpu.o jpred.o jpred2.o fpcorr2.o repair.o sweep2.o ksres3.o check3.o bhplot.o fpoly0.o kspinit.o kspreg.o mpi_nbody.o | $(BUILD)
+	cp -f gpunb.cpu.o gpunb.o
+	cp -f gpupot.cpu.o gpupot.o
+	cp -p cnbint6.o cnbint.o
+	cp -p gpuirr.cpu.o gpuirr.o
+	cp -f *.o ./$(BUILD)
+	make mpi-cpu-objects -C ./$(BUILD) -f $(shell pwd)/Makefile_cpu.build -j4 $(MKOPTIONS) FC=$(FC)
+
 # Same Stage-1 + Stage-2 object compilation as `sse`/`avx`/`gpu`, but
 # stops before the throwaway link of `nbody6`. Used by the AMUSE-nbody7
 # variant worker builds (amuse-nbody7-sse / -avx / -gpu) which archive

@@ -224,6 +224,14 @@ mpi-gpu: $(filter-out nbody6_main.o mpi_nbody_stub.o,$(OBJECTS)) nbody6_main_mpi
 .PHONY: cpu-objects
 cpu-objects: $(OBJECTS)
 
+# Objects of the AMUSE MPI worker (`mpi-cpu-objects', GPU2/Makefile): the
+# cpu-objects set with the real MPI wrapper (mpi_nbody.o, compiled with
+# mpif90 in Stage 1 and copied here) in place of the no-op stub. No link:
+# the AMUSE build archives these and supplies its own main (it drops
+# nbody6_main.o, exactly as for cpu-objects).
+.PHONY: mpi-cpu-objects
+mpi-cpu-objects: $(filter-out mpi_nbody_stub.o,$(OBJECTS)) mpi_nbody.o
+
 LD_METAL = $(FC)
 LDMETAL_OPT = -lstdc++ -fopenmp -lobjc -framework Metal -framework Foundation
 

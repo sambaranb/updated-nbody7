@@ -33,6 +33,15 @@
       SAVE   /MPILIFE/
       CHARACTER*16  ENVVAL
       INTEGER  ENVLEN, ENVSTA, NTHR, IOS
+      LOGICAL  DONE
+      SAVE     DONE
+      DATA     DONE /.FALSE./
+*
+*       Idempotent: the AMUSE worker calls this from initialize_code, which
+*       AMUSE may call again after a reset; a second MPI_COMM_DUP and I/O
+*       guard pass would leak a communicator and re-open the null units.
+      IF (DONE) RETURN
+      DONE = .TRUE.
 *
 *       Start MPI only if no one else already did (safe under AMUSE spawn).
       CALL MPI_INITIALIZED(IFLAG, IERR)
