@@ -1,0 +1,103 @@
+AMUSE-NBODY7 MPI worker (nbody7_mpi_worker, wheel amuse-nbody7-mpi) -- validation
+Host: Mac M4 Pro (10 P + 4 E cores), macOS 27.2.1, conda Amuse-env (Open MPI 5.0.10,
+mpi4py 4.1.1, gfortran 13.4.0, clang 19.1.7, SDKROOT = MacOSX14.4.sdk), AMUSE 2026.3.0.
+Dates: 2026-12-14 .. 2026-12-15. All runs OMP_NUM_THREADS=1 unless stated.
+Drivers: AMUSE_share/tests_extra/nb7_mpi_equiv.py (bit-identity), nb7_mpi_perf.py (timing).
+Run data: /Volumes/Datadisc-4/Test_nb7_amuse/mpi/s{0..5}_*/ on the Mac (not in the repo).
+
+WHAT WAS BUILT
+  - GPU2: NBODY_MPI_INIT made idempotent (AMUSE may call initialize_code again);
+    new mpi-cpu-objects target = cpu-objects with the real mpi_nbody.o for the stub.
+  - AMUSE: src/Makefile VARIANT=mpi-cpu -> libnbody7_mpi-cpu.a; outer Makefile links
+    nbody7_mpi_worker with mpif90 and packs it into the binary-only amuse-nbody7-mpi
+    wheel. initialize_code calls NBODY_MPI_INIT (the stub in the serial workers) and,
+    at NRANKS > 1 with OMP_NUM_THREADS unset, sets 1 OpenMP thread per rank.
+    interface.py: number_of_workers > 1 (cpu) or mode='mpi' -> nbody7_mpi_worker;
+    sse/avx/gpu with number_of_workers > 1 -> AmuseException before spawn.
+  - The amusifier-generated worker broadcasts every AMUSE call to all ranks and only
+    rank 0 replies, so every rank holds the replicated state the copy algorithm needs.
+
+1. REFERENCE (Stage 0)                                                         PASS
+   May-2026 serial worker (6a5a64a). Cases: plummer N=1000 equal mass, 6 checkpoints
+   to T=10 (54 KS regularisations, 1 chain); imf N=500 Salpeter 0.1-10, 5 checkpoints
+   to T=10 (54 KS). Both use RMIN=0.01, DTMIN=1e-4 (the interface defaults until this
+   work). Repeat runs bit-identical (42/42, 35/35 arrays); negative controls (other
+   case, one-ULP change) detected.
+
+2. SERIAL WORKER REBUILT FROM HEAD (Stages 1-2)                                PASS
+   plummer and imf bit-identical to the reference; pytest 11/11 (incl. slow tests).
+
+3. MPI WORKER EQUIVALENCE (Stage 3)                                            PASS
+   plummer, imf x {serial, MPI np1 (mode='mpi'), np2, np3, np4}: all 10 runs
+   BIT-IDENTICAL to the reference. Banners NRANKS = 1..4, "Irregular force:
+   MPI-DECOMPOSED". Shared run directory holds exactly the serial file set.
+   Byte-identical to serial at np1-4: OUT3, OUT33, CMPACT, fort.31, fort.57,
+   fort.572, fort.575, fort.576, fort.992. Differ at np > 1 (diagnostics only,
+   deterministic): NBSTAT (rank 0's irregular-force share; known) and fort.41
+   (FPOLY0 OVERFLOW! warnings of rank 0's particle slice only -- ranks > 0 write
+   unit 41 to /dev/null; plummer 351 lines serial -> 170/120/86 at np2/3/4, only
+   OVERFLOW lines missing). Documented in mpi_design/README.md; no code change.
+   OMP_NUM_THREADS unset, np2: worker prints "OMP_NUM_THREADS not set: 1 OpenMP
+   thread per rank", result bit-identical, each rank peaks at 2 OS threads (main +
+   1 non-OpenMP helper). Control: serial worker with OMP unset -> 15 threads and a
+   DIFFERENT result.
+   pytest (tests/conftest.py gained --workers=N, 'mpi' in --mode): 11/11 serial,
+   mode=mpi, workers=2, workers=4; MPI banners observed in the slow tests.
+
+4. TIMING (Stage 4)
+   Equal-mass Plummer (numpy seed 20261215), QE=1e-2, DTADJ=DELTAT=0.25, other
+   parameters AMUSE defaults; 2 interleaved repeats. Start-up = evolve_model(0)
+   (exactly NBODY6's START + ADJUST in AMUSE mode); integration = the next
+   evolve_model call. Speed-ups vs the mean of the np1 repeats.
+
+   4a. Old defaults RMIN=0.01, DTMIN=1e-4
+        N    np  start-up  integ   total   S_start S_integ S_total
+       10k   1    1.8      25.4    29.4    1.00    1.00    1.00   (T=4)
+       10k   2    0.95     15.2    18.4    1.91    1.67    1.60
+       10k   4    0.50     10.9    13.6    3.6     2.33    2.16
+       10k   8    0.35     9.4-10.2 12-13  5.2     2.5-2.7 2.3-2.5
+       50k   1   44.3     105      151     1.00    1.00    1.00   (T=0.5)
+       50k   2   22.4      72.3     97     1.98    1.45    1.56
+       50k   4   11.6      56.0     70     3.81    1.87    2.16
+       50k   8    6.9      58.1     67     6.4     1.81    2.25
+       Integration stalls at N=50k: RMIN=0.01 KS-regularises wide hyperbolic
+       fly-bys (NKSREG 629 by T=0.25, 1257 by T=0.5; N=10k: 469 by T=4), and KS
+       initialisation/termination is replicated on every rank.
+
+   4b. RMIN=1e-4, DTMIN=1e-5 (typical production values; the new defaults)
+        N    np  start-up  integ   total   S_start S_integ S_total
+       10k   1    1.77     23.95   27.9    1.00    1.00    1.00   (T=4)
+       10k   2    0.95     13.86   17.0    1.86    1.73    1.64
+       10k   4    0.50      8.94   11.6    3.5     2.68    2.40
+       10k   8    0.33      6.98    9.5    5.4     3.43    2.93
+       50k   1   44.1      76.6   122.9    1.00    1.00    1.00   (T=0.5)
+       50k   2   22.4      41.1    65.7    1.97    1.86    1.87
+       50k   4   11.6      23.1    36.9    3.80    3.32    3.33
+       50k   8    6.6      16.0    24.9    6.6     4.78    4.93
+       NKSREG: N=10k 5, N=50k 9. Repeats within ~2.5%.
+       Standalone mpi-cpu on the same Mac (results_N_scaling_2026-06-06.log, N=5e4,
+       its own deck, June code state): integration 1.74 / 2.81 / 3.69x at np2/4/8.
+       The AMUSE worker does at least as well, so there is no sign of a cost in
+       the AMUSE MPI path beyond the launch.
+   Fixed AMUSE costs (both settings): worker launch ~2.2 s at any np; sending or
+   reading back 50k particles <= 0.03 s.
+   Bit-identity: all 28 timing runs == np1 rep 1 of the same N and setting;
+   diagnostic runs likewise.                                                   PASS
+
+5. NEW DEFAULTS RMIN=1e-4, DTMIN=1e-5 (user decision 2026-12-15, all N)
+   (a) Rebuilt workers with the OLD values set explicitly: plummer, imf on serial,
+       np2, np4 BIT-IDENTICAL to the reference -> the rebuild changed nothing
+       but the defaults.                                                       PASS
+   (b) N=10k T=4 with no overrides, np1 and np4: run.out shows RMIN = 1.0E-04,
+       DTMIN = 1.0E-05; BIT-IDENTICAL to the 4b runs that set them explicitly. PASS
+   (c) Small N with the new values (serial; np4 bit-identical to serial):
+         case          RMIN/DTMIN       wall  NKSREG NCHAIN  max|DE|  DETOT
+         plummer 1000  0.01 / 1e-4      3.9s    54     1     3.9e-5   1.6e-5
+         plummer 1000  1e-4 / 1e-5      3.5s     0     0     6.7e-6  -2e-6
+         imf 500       0.01 / 1e-4      2.6s    54     0     1.1e-5  -2e-6
+         imf 500       1e-4 / 1e-5      2.6s     2     0     1.9e-5  -1.6e-5
+       No accuracy or speed penalty at small N over 10 N-body times (long runs
+       through core collapse at small N not tested here).
+   (d) pytest 11/11 on serial and --workers=4.                                 PASS
+   The equivalence cases pin RMIN=0.01, DTMIN=1e-4 so that they keep exercising KS
+   regularisation and stay comparable with the reference.

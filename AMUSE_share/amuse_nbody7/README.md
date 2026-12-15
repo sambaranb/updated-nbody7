@@ -3,8 +3,8 @@
 AMUSE community-code interface for [NBODY7](https://github.com/sambaranb/updated-nbody7),
 S. Aarseth's direct N-body integrator with ARCHAIN post-Newtonian chain
 regularization. The interface wraps NBODY7 behind an MPI-IPC AMUSE
-worker and ships four variants of the integrator side-by-side as
-separate wheels.
+worker and ships the integrator side-by-side as separate wheels: four
+single-process variants and an MPI-parallel worker.
 
 References:
 
@@ -25,9 +25,10 @@ S. Banerjee, MNRAS 500, 3002 (2021), arXiv:2004.07382 [astro-ph.HE] [Various upd
 | `amuse-nbody7-sse`     | `nbody7_sse_worker`     | x86 with SSE2 (any modern Intel/AMD)|
 | `amuse-nbody7-avx`     | `nbody7_avx_worker`     | x86 with AVX/AVX2                   |
 | `amuse-nbody7-gpu`     | `nbody7_gpu_worker`     | CUDA toolkit + NVIDIA cuda-samples  |
+| `amuse-nbody7-mpi`     | `nbody7_mpi_worker`     | Fortran + C++ compiler, MPI         |
 
 The base `amuse-nbody7` wheel ships the Python interface and the cpu
-worker. The three variant wheels (`-sse`, `-avx`, `-gpu`) are
+worker. The variant wheels (`-sse`, `-avx`, `-gpu`, `-mpi`) are
 binary-only — they install just their `nbody7_<v>_worker` binary into
 the same `amuse_nbody7` namespace and declare `amuse-nbody7` as a
 dependency. Once installed, a user picks a variant per simulation:
@@ -35,6 +36,84 @@ dependency. Once installed, a user picks a variant per simulation:
 ```python
 from amuse.community.nbody7 import Nbody7
 sim = Nbody7(mode="gpu")   # or "cpu" (default), "sse", "avx"
+sim = Nbody7(number_of_workers=4)   # MPI-parallel cpu worker, 4 processes
+```
+
+## MPI-parallel worker (`amuse-nbody7-mpi`)
+
+`nbody7_mpi_worker` is the cpu variant built with NBODY7's internal MPI
+parallelisation (the `mpi-cpu` build of the `mpi-parallel` branch; design
+and validation in the repository's `mpi_design/`). Asking for more than
+one worker process selects it automatically:
+
+```python
+sim = Nbody7(converter, number_of_workers=4)   # 4 MPI processes
+sim = Nbody7(converter, mode="mpi")            # the MPI worker on 1 process
+```
+
+AMUSE starts `number_of_workers` processes and sends every call to all
+of them, so each process holds an identical copy of the particle state.
+The expensive loops (regular and irregular forces, the O(N²) start-up,
+the energy check) are split between the processes and their results
+gathered after each step; KS, chain and stellar-evolution work is
+repeated on every process. Only process 0 writes NBODY7's output files
+(the others write to `/dev/null`), so all processes share one run
+directory.
+
+* **Results are bit-identical** to the serial cpu worker for any number
+  of workers, provided each process runs one OpenMP thread. If
+  `OMP_NUM_THREADS` is not set, the worker uses one thread per process
+  and says so in its output. Setting `OMP_NUM_THREADS` > 1 gives hybrid
+  MPI + OpenMP, which is not bit-identical and has not been tested
+  through AMUSE.
+* **CPU only:** `mode="sse"`, `"avx"` or `"gpu"` together with
+  `number_of_workers > 1` raises an `AmuseException` before any process
+  starts.
+* **Install and test:** `make install-amuse-nbody7-mpi` (after the base
+  wheel), then
+  `OMP_NUM_THREADS=1 python -m pytest --run-slow --workers=4 tests/test_nbody7.py`.
+* **Diagnostics with more than one process:** `NBSTAT` (neighbour-number
+  histogram) and the FPOLY0 `OVERFLOW!` warnings in `fort.41` cover only
+  process 0's share of the particles. The other output files (`OUT3`,
+  `OUT33`, `fort.31`, ...) are byte-identical to a serial run.
+* Each process holds the whole system, so the memory per process equals
+  that of the serial worker.
+
+Measured speed-up (Apple M4 Pro, 10 performance cores, Dec 2026;
+equal-mass Plummer, default parameters, `OMP_NUM_THREADS=1`; "start-up"
+is the first `evolve_model` call's initialisation, "total" includes the
+~2.2 s worker launch):
+
+| N (end time)    | processes | start-up | integration | total   | speed-up (total) |
+|-----------------|-----------|----------|-------------|---------|------------------|
+| 10 000 (T=4)    | 1         | 1.8 s    | 24.0 s      | 27.9 s  | 1.00             |
+|                 | 2         | 0.95 s   | 13.9 s      | 17.0 s  | 1.64             |
+|                 | 4         | 0.50 s   | 8.9 s       | 11.6 s  | 2.40             |
+|                 | 8         | 0.33 s   | 7.0 s       | 9.5 s   | 2.93             |
+| 50 000 (T=0.5)  | 1         | 44.1 s   | 76.6 s      | 122.9 s | 1.00             |
+|                 | 2         | 22.4 s   | 41.1 s      | 65.7 s  | 1.87             |
+|                 | 4         | 11.6 s   | 23.1 s      | 36.9 s  | 3.33             |
+|                 | 8         | 6.6 s    | 16.0 s      | 24.9 s  | 4.93             |
+
+The gain grows with N; for small systems the fixed launch cost
+dominates. The timing and equivalence scripts are in
+`AMUSE_share/tests_extra/` (`nb7_mpi_perf.py`, `nb7_mpi_equiv.py`).
+
+## Default change: RMIN and DTMIN (Dec 2026)
+
+The close-encounter defaults are now `RMIN = 1e-4` and `DTMIN = 1e-5`
+(N-body units), values typical of NBODY6/7 production runs. They were
+`0.01` and `1e-4`, with which wide hyperbolic fly-bys were
+KS-regularised: at N = 50 000, 1257 regularisations in 0.5 N-body time
+against 9 with the new values. The serial integration took 27% less time,
+and the MPI worker's 8-process integration speed-up rose from 1.8x to
+4.8x. For small systems (500 and 1000 bodies, to T = 10) the new values
+cost neither accuracy nor speed. Runs that rely on the defaults therefore give different results
+than before. To reproduce an older run, set the old values:
+
+```python
+sim.parameters.RMIN = 0.01
+sim.parameters.DTMIN = 1.0e-4
 ```
 
 ## Quick start
@@ -84,6 +163,9 @@ make install-amuse-nbody7-avx
 # GPU variant (also needs the base wheel; see SDK_PATH note below):
 make install-amuse-nbody7-gpu SDK_PATH=$HOME/src/cuda-samples
 
+# MPI-parallel worker (also needs the base wheel):
+make install-amuse-nbody7-mpi
+
 # Run the pytest sweep against a specific variant. Choose your own
 # workdir so NBODY7's diagnostic files don't land in the source tree.
 mkdir -p /tmp/nb7_check && cd /tmp/nb7_check
@@ -91,11 +173,14 @@ python -m pytest --verbose --run-slow --mode=cpu /path/to/amuse_nbody7/tests/tes
 python -m pytest --verbose --run-slow --mode=sse /path/to/amuse_nbody7/tests/test_nbody7.py
 python -m pytest --verbose --run-slow --mode=avx /path/to/amuse_nbody7/tests/test_nbody7.py
 python -m pytest --verbose --run-slow --mode=gpu /path/to/amuse_nbody7/tests/test_nbody7.py
+OMP_NUM_THREADS=1 python -m pytest --verbose --run-slow --workers=4 /path/to/amuse_nbody7/tests/test_nbody7.py
 ```
 
 The `--mode=<v>` flag (handled by `tests/conftest.py`) monkey-patches
 `Nbody7Interface` / `Nbody7` to default to that variant, so the same
-11-test sweep exercises whichever worker is selected.
+11-test sweep exercises whichever worker is selected. `--workers=N`
+does the same for the number of worker processes (N > 1 runs the MPI
+worker; `--mode=mpi` runs it on one process).
 
 ## GPU variant: SDK_PATH is required
 
