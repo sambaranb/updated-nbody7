@@ -101,3 +101,18 @@ WHAT WAS BUILT
    (d) pytest 11/11 on serial and --workers=4.                                 PASS
    The equivalence cases pin RMIN=0.01, DTMIN=1e-4 so that they keep exercising KS
    regularisation and stay comparable with the reference.
+
+6. VERSION PIN 3e9ed73, BUILT FROM THE GITHUB TARBALL (after the user's push)
+   AMUSE VERSION (outer + src Makefile) = 3e9ed7357c80ba4cedc84fe5c053b9ce42654d97
+   (dccb07e); AMUSE checkout back in GitHub-tarball mode; both workers rebuilt
+   from the downloaded tarball and both wheels reinstalled.
+   Downloaded tree == git archive 3e9ed73 (all files and 23 symlinks); serial
+   archive holds mpi_nbody_stub.o, MPI archive holds mpi_nbody.o.
+   (a) old RMIN/DTMIN set explicitly, plummer + imf on serial, np2, np4:
+       BIT-IDENTICAL to the reference (6/6).                                   PASS
+   (b) N=10k T=4, no overrides, np1 and np4: BIT-IDENTICAL to the 5(b) runs
+       built from the local tree; run.out RMIN = 1.0E-04, DTMIN = 1.0E-05.    PASS
+   (c) banners: np4 shows NRANKS = 4, rank-0 I/O guard, MPI-DECOMPOSED;
+       serial shows no NRANKS line.                                            PASS
+   (d) pytest 11/11 on serial and --workers=4.                                 PASS
+   AMUSE_share/amusenb7v1.tar.gz refreshed (033f8ca): 44 entries, 99225 bytes.
