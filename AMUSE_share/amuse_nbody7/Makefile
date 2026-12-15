@@ -14,7 +14,7 @@ support/config.mk:
 # github-tarball (for public release, currently commented out). Switch by
 # uncommenting the tarball rules and removing the sync-src rule when going
 # public.
-VERSION = 6a5a64af2e9bbef8965c2ccaa6f132fcfa5edf45
+VERSION = 3e9ed7357c80ba4cedc84fe5c053b9ce42654d97
 
 # --- Local-rsync mode (private development) ---------------------------------
 # Sync from the developer's working tree on every build so local edits on the
