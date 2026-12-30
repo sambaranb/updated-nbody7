@@ -1229,6 +1229,8 @@
          TEV(J1) = TPHYS0/TSTAR
          TEV(J2) = TEV(J1)
          KSTAR(I) = KSTAR(I) + 1
+*       Show the new type in the diagnostics only (restored below).
+         KWOLD = KSTAR(JK)
          KSTAR(JK) = KWK
          CH5 = ' KICK'
          WRITE(85,95)NAME(J1),NAME(J2),KSTAR(J1),KSTAR(J2),KSTAR(I),
@@ -1238,6 +1240,8 @@
      &                 KSTAR(J2), KW1, MASS(1), MASS(2), RAD(1), ROL(1)
    71    FORMAT (' ROCHE TERM    NAM K* KW M R1 RL1 ',
      &                           3I6,3I4,2F7.3,2F8.2)
+*       Restore old type: MDOT needs the change for SN mass loss & kick.
+         KSTAR(JK) = KWOLD
          GOTO 140
       ENDIF
 *
