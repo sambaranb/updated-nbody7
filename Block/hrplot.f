@@ -123,7 +123,7 @@
      &                                          XREL(3,IMERGE)**2)
                   RDOT = 0.0
                   DO K = 1,4
-                      RDOT = RDOT + UM(K,IMERGE)*UMDOT(K,IMERGE)
+                      RDOT = RDOT + 2.0*UM(K,IMERGE)*UMDOT(K,IMERGE)
                   END DO        
 *       Re-define index of second component and obtain parameters of M1.
                   J2 = J
